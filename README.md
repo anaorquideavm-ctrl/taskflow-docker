@@ -1,3 +1,6 @@
+[![CI](https://github.com/anaorquideavm-ctrl/taskflow-docker/actions/workflows/ci.yml/badge.svg)](https://github.com/anaorquideavm-ctrl/taskflow-docker/actions/workflows/ci.yml)
+[![CD](https://github.com/anaorquideavm-ctrl/taskflow-docker/actions/workflows/cd.yml/badge.svg)](https://github.com/anaorquideavm-ctrl/taskflow-docker/actions/workflows/cd.yml)
+
 # TaskFlow - Stack Contenerizado con Docker Compose
 
 Aplicación Full Stack de gestión de tareas (**React + Vite**, **Node.js + Express** y **MongoDB**) contenerizada de forma reproducible mediante Docker y Docker Compose.
@@ -63,3 +66,29 @@ Aplicación Full Stack de gestión de tareas (**React + Vite**, **Node.js + Expr
   ```bash
   docker compose down -v
   ```
+
+
+---
+
+## Pipeline CI/CD (GitHub Actions y GHCR)
+
+### 1. Qué corre en cada Pull Request y en `main` (`.github/workflows/ci.yml`)
+- Se ejecuta automáticamente en `pull_request` hacia `main` y en `push` a `main`.
+- **Job `api`**: instala dependencias con `npm ci` (Node 22 y caché `npm` con `cache-dependency-path: api/package-lock.json`), ejecuta `npm run lint` y `npm test`.
+- **Job `web`**: instala dependencias con `npm ci` (Node 22 y caché `npm` con `cache-dependency-path: web/package-lock.json`), ejecuta `npm run lint`, `npm test` y `npm run build` pasando `VITE_API_URL` desde `vars.VITE_API_URL`.
+- **Job `docker`** (`needs: [api, web]`): copia `.env.example` a `.env` y valida la construcción de las imágenes mediante `docker compose build`.
+- La rama `main` está protegida exigiendo Pull Request antes del merge, checks obligatorios (`api`, `web`, `docker`) y bloqueo de `force push`.
+
+### 2. Qué pasa al hacer merge a `main` o publicar tags `v*.*.*` (`.github/workflows/cd.yml`)
+- Se ejecuta únicamente en `push` a `main` y en tags `v*.*.*` (nunca en `pull_request`).
+- Declara permisos mínimos explícitos (`contents: read` y `packages: write`) e inicia sesión en `ghcr.io` usando `secrets.GITHUB_TOKEN`, sin tokens personales en el código.
+- Ejecuta una matriz (`strategy.matrix.service: [api, web]`) usando `docker/setup-buildx-action@v3`, `docker/login-action@v3`, `docker/metadata-action@v5` y `docker/build-push-action@v6`, con caché de capas `type=gha` y `VITE_API_URL` inyectada vía `vars.VITE_API_URL` en `build-args`.
+
+### 3. Dónde se publican las imágenes y estrategia de tags
+Las imágenes se publican en **GitHub Container Registry (GHCR)**:
+- `ghcr.io/anaorquideavm-ctrl/taskflow-api`
+- `ghcr.io/anaorquideavm-ctrl/taskflow-web`
+
+Estrategia de etiquetas (tags):
+- **Cada merge a `main`**: genera `sha-<commit>` y `latest`.
+- **Cada tag de Git (`v1.0.0`)**: genera `1.0.0` y `1.0` (además de `sha-<commit>`).
