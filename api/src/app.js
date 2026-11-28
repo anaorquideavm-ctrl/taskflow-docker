@@ -1,0 +1,2 @@
+
+const variableSinUsoParaPrueba = 123;
