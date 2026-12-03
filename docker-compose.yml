@@ -24,6 +24,7 @@ services:
       PORT: 3000
       MONGO_URI: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/taskflow?authSource=admin
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "3000:3000"
     depends_on:
@@ -44,9 +45,10 @@ services:
     image: taskflow-web:1.0.0
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "8080:8080"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   mongo-data:
